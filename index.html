@@ -106,7 +106,6 @@ main{flex:1;min-height:0;position:relative}
 .intro-logo{width:96px;height:96px;margin:4px auto 6px;display:block}
 .intro-card h2{font-family:var(--serif);font-size:36px;line-height:1.05;margin:6px 0 8px;color:var(--rosa-ink);font-weight:700}
 .intro-card p{margin:0 0 16px;color:var(--muted)}
-.credit{margin:14px 6px 0;text-align:center;font-size:14px;color:var(--muted);opacity:.8}
 .steps-list{list-style:none;padding:0;margin:18px 0 22px;text-align:left;display:grid;gap:10px}
 .steps-list li{display:flex;gap:12px;align-items:center;background:var(--crema);border-radius:18px;padding:12px 14px}
 .steps-list b{flex:0 0 34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--cipria-2);color:var(--rosa-ink);font-size:16px}
@@ -1761,8 +1760,7 @@ function renderIntro() {
     (back ? "<h2>Bentornata, " + nome + "! 💕</h2><p>Le tue scelte sono salvate. Vuoi continuare da dove eri rimasta?</p>"
       : "<h2>Ciao, bella! 💕</h2><p>Scegli con calma colori e forma delle tue unghie e guardale in 3D. Quando arrivi, Ramona ha già tutto pronto.</p>") +
     '<ol class="steps-list"><li><b>1</b><span>Rispondi a qualche domanda veloce</span></li><li><b>2</b><span>Crea le tue unghie sulla mano 3D</span></li><li><b>3</b><span>Invia tutto a Ramona su WhatsApp</span></li></ol>' +
-    "</div>" +
-    '<p class="credit">Modello 3D della mano: “Female Hand” di Vor.Bona (Sketchfab), licenza CC BY 4.0</p>';
+    "</div>";
   $("#introActions").innerHTML = back ? '<button class="btn btn-soft" data-go="new">Ricomincia</button><button class="btn btn-primary" data-go="resume">Continua ✨</button>'
     : '<button class="btn btn-primary" data-go="start">Iniziamo ✨</button>';
 }
