@@ -91,6 +91,7 @@ for k in NAMES:
     maps = np.dstack([np.clip(N*2.55,0,255), np.clip(alpha*255,0,255), np.clip(mm*255,0,255)]).round().astype(np.uint8)
     nails[k] = dict(frame=f, box=[x0,y0,x1-x0,y1-y0], Lp=round(Lp,2), h=round(float(h),2), Lref=round(Lref*2.55,2),
                     uv=np.c_[uu,vv].round(4).tolist(), maps=png_b64(maps,'RGB'))
+    if polys.get('_curva', {}).get(k): nails[k]['bend'] = float(polys['_curva'][k])   # estensione che piega verso l'asse del dito
     # --- pelle sotto l'unghia (per "extra corta" e angoli tagliati) ---
     Uf, Vf = uv_of(f, X, Y)
     near = cv2.dilate(mb, cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(5,5)))*(Vf>0.45).astype(np.uint8)

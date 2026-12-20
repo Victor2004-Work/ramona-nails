@@ -75,6 +75,7 @@ function createPhotoEngine(canvas, A, hooks) {
   function Nail(key, d) {
     var f = d.frame, me = this;
     this.i = KEY[key]; this.key = key; this.f = f; this.Lp = d.Lp; this.h = d.h; this.Lref = d.Lref; this.box = d.box;
+    this.bend = (d.bend || 0) * 2 * d.h;
     this.tF = f.t0 + VF * (f.t1 - f.t0);
     // contorno naturale in uv -> estensione a sinistra/destra per ogni v
     var uv = d.uv, NV = 201; this.NV = NV;
@@ -106,14 +107,21 @@ function createPhotoEngine(canvas, A, hooks) {
   Nail.prototype.P = function (u, v) {
     var f = this.f, t = f.t0 + v * this.Lp, tt = Math.min(t, this.tF);
     var sl = f.pl[0] * tt + f.pl[1], sr = f.pr[0] * tt + f.pr[1];
-    var s = (sl + sr) / 2 + (t - tt) * (f.pl[0] + f.pr[0]) / 2 + u * (sr - sl) / 2;
+    var s = (sl + sr) / 2 + this.drift(t, tt) + u * (sr - sl) / 2;
     return [f.d[0] * t + f.n[0] * s, f.d[1] * t + f.n[1] * s];
   };
   Nail.prototype.UV = function (x, y, out) {
     var f = this.f, t = x * f.d[0] + y * f.d[1], s = x * f.n[0] + y * f.n[1], tt = Math.min(t, this.tF);
     var sl = f.pl[0] * tt + f.pl[1], sr = f.pr[0] * tt + f.pr[1];
-    var mid = (sl + sr) / 2 + (t - tt) * (f.pl[0] + f.pr[0]) / 2;
+    var mid = (sl + sr) / 2 + this.drift(t, tt);
     out[0] = (s - mid) / ((sr - sl) / 2); out[1] = (t - f.t0) / this.Lp; return out;
+  };
+  // oltre la punta naturale l'estensione prosegue nella direzione dei fianchi dell'unghia; con "bend" (dita piegate,
+  // es. mignolo) piega dolcemente verso l'asse del dito
+  Nail.prototype.drift = function (t, tt) {
+    var f = this.f, dr = (f.pl[0] + f.pr[0]) / 2, B = this.bend;
+    if (!B || t <= f.t1) return (t - tt) * dr;
+    return dr * (f.t1 - tt + B * (1 - Math.exp(-(t - f.t1) / B)));
   };
   Nail.prototype.natL = function (v) { var k = Math.round(Math.max(0, Math.min(1, v)) * (this.NV - 1)); return this.uL[k]; };
   Nail.prototype.natR = function (v) { var k = Math.round(Math.max(0, Math.min(1, v)) * (this.NV - 1)); return this.uR[k]; };
@@ -136,6 +144,7 @@ function createPhotoEngine(canvas, A, hooks) {
     return p.flat + (1 - p.flat) * E(s / c, p.n);
   }
   var LEN_EXT = { xs: 0.06, s: 0.28, m: 0.58, l: 0.95, xl: 1.4 };   // come LUNGHEZZE (larghezze d'unghia oltre il polpastrello)
+  var TAPER = 0.2;                                                   // restringimento della parte libera per ogni larghezza d'unghia di lunghezza
   var NATURAL_EXT = 0.28;                                            // la foto = "Corta"
   var POINT_BONUS = { mandorla: 0.05, stiletto: 0.1, ovale: 0.02 };  // le punte strette sporgono un filo anche se corte
 
@@ -159,7 +168,8 @@ function createPhotoEngine(canvas, A, hooks) {
       if (natural) { wl[k] = v <= 1 ? -this.natL(v) : 0; wr[k] = v <= 1 ? this.natR(v) : 0; continue; }
       // fino al punto in cui l'unghia si stacca dal dito la forma segue sempre il contorno vero (lo smalto copre tutta l'unghia);
       // la forma scelta restringe solo la parte libera
-      var nl = v <= vj ? -this.natL(v) : wjL, nr = v <= vj ? this.natR(v) : wjR;
+      var tp = v > vj ? 1 - TAPER * (v - vj) * Lp / (2 * h) : 1;     // la parte libera si restringe un poco verso la punta, mai "a pala"
+      var nl = v <= vj ? -this.natL(v) : wjL * tp, nr = v <= vj ? this.natR(v) : wjR * tp;
       var sf = shapeHalf(forma, (vmax - v) * Lp / h, total, cap);
       wl[k] = Math.max(0, nl * sf); wr[k] = Math.max(0, nr * sf);
     }
