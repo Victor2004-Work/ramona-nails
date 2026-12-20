@@ -309,9 +309,7 @@ main{flex:1;min-height:0;position:relative}
 .viewer-nav.prev{left:max(10px,var(--safe-l))}.viewer-nav.next{right:max(10px,var(--safe-r))}
 @media (hover:none),(pointer:coarse){.viewer-nav{display:none}}
 .viewer-bar{flex:0 0 auto;display:flex;justify-content:center;padding:12px max(16px,var(--safe-r)) calc(14px + var(--safe-b)) max(16px,var(--safe-l));background:#141213}
-.viewer-bar{gap:10px}
-.viewer-bar .btn{min-width:0;flex:1 1 0;max-width:280px;padding:12px 10px;white-space:nowrap;font-size:15.5px}
-.viewer-bar .btn:only-child,.viewer-bar .btn[hidden]+.btn{max-width:320px}
+.viewer-bar .btn{min-width:240px}
 .viewer-bar .btn[aria-pressed="true"]{background:#fff;color:var(--rosa-ink);box-shadow:none}
 .modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(61,42,49,.42);display:flex;align-items:flex-end;justify-content:center;z-index:60;padding:16px;padding-bottom:calc(16px + var(--safe-b))}
 .modal-box{background:#fff;border-radius:26px;padding:22px 20px 18px;max-width:420px;width:100%;box-shadow:var(--shadow);animation:enter .3s}
@@ -483,7 +481,7 @@ main{flex:1;min-height:0;position:relative}
       <button class="icon-btn" id="viewerClose" aria-label="Chiudi la foto"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <button class="viewer-nav prev" id="viewerPrev" aria-label="Foto precedente">‹</button>
     <button class="viewer-nav next" id="viewerNext" aria-label="Foto successiva">›</button>
-    <div class="viewer-bar"><button class="btn btn-soft" id="viewerTry" hidden>✨ Prova sul modello</button><button class="btn btn-primary" id="viewerLike" aria-pressed="false"></button></div>
+    <div class="viewer-bar"><button class="btn btn-primary" id="viewerLike" aria-pressed="false"></button></div>
   </div>
 
   <div id="toast" role="status" aria-live="polite"></div>
@@ -667,56 +665,6 @@ const LOOKS = [
   { id: "rosso",   nome: "Rosso intramontabile", desc: "Un classico che non sbaglia",
     base: { len: "m", forma: "ovale", colore: "#C8102E", finish: "lucido" } }
 ];
-
-/* "Prova sul modello" dalle foto della galleria Idee: versione semplificata del lavoro nella foto
-   (b = tutte le unghie, a = unghie accento: 1 indice, 2 medio, 3 anulare, 4 mignolo).
-   Le foto con decori fatti a mano non riproducibili (leopardato, linee libere, disegni) non hanno la voce. */
-const PROVA = {
-  IMG_6102: { b: { len: "xl", forma: "stiletto", colore: "#F2D4CF" }, a: { d: [1, 3], c: { finish: "glitter", colore: "#F7F2EC" } } },
-  IMG_6103: { b: { len: "m", forma: "mandorla", colore: "#A3122E" } },
-  IMG_6104: { b: { len: "l", forma: "mandorla", colore: "#F2D4CF", decor: "babyboomer", punta: "#FFFFFF" }, a: { d: [3], c: { art: "strass" } } },
-  IMG_6105: { b: { len: "l", forma: "mandorla", colore: "#C8102E" } },
-  IMG_6106: { b: { len: "s", forma: "squoval", colore: "#F2D4CF" } },
-  IMG_6107: { b: { len: "m", forma: "quadrata", colore: "#F2D4CF", decor: "french", punta: "#FFFFFF" } },
-  IMG_6110: { b: { len: "s", forma: "quadrata", colore: "#D9B99B" }, a: { d: [1], c: { art: "cuori" } } },
-  IMG_6111: { b: { len: "l", forma: "ballerina", colore: "#F2D4CF", decor: "babyboomer", punta: "#FFFFFF" }, a: { d: [3], c: { decor: "nessuno", colore: "#C8102E", art: "marmo" } } },
-  IMG_6112: { b: { len: "s", forma: "quadrata", colore: "#F2D4CF", decor: "french", punta: "#FFFFFF" } },
-  IMG_6113: { b: { len: "m", forma: "squoval", colore: "#F7C6D0", finish: "glitter" } },
-  IMG_6114: { b: { len: "l", forma: "ballerina", colore: "#F7F2EC", finish: "glitter" } },
-  IMG_6115: { b: { len: "m", forma: "ovale", colore: "#D6246E" } },
-  IMG_6116: { b: { len: "m", forma: "quadrata", colore: "#C8102E" } },
-  IMG_6117: { b: { len: "l", forma: "quadrata", colore: "#8FB3E3", finish: "chrome" } },
-  IMG_6118: { b: { len: "l", forma: "quadrata", colore: "#F2D4CF", decor: "french", punta: "#151515" } },
-  IMG_6119: { b: { len: "m", forma: "quadrata", colore: "#F2D4CF", decor: "french", punta: "#C9B6E4" }, a: { d: [3], c: { decor: "nessuno", art: "fiori" } } },
-  IMG_6120: { b: { len: "l", forma: "quadrata", colore: "#F2D4CF", decor: "french", punta: "#FFFFFF" } },
-  IMG_6121: { b: { len: "m", forma: "mandorla", colore: "#F2D4CF", decor: "ombre", punta: "#EBB8B5", finish: "glitter" }, a: { d: [3], c: { decor: "nessuno", colore: "#D6246E" } } },
-  IMG_6122: { b: { len: "l", forma: "quadrata", colore: "#1F4FD6" }, a: { d: [2, 3], c: { colore: "#F2D4CF", art: "foil" } } },
-  IMG_6123: { b: { len: "m", forma: "mandorla", colore: "#F2D4CF", decor: "french", punta: "#FFFFFF" }, a: { d: [3], c: { decor: "nessuno", art: "fiori" } } },
-  IMG_6125: { b: { len: "m", forma: "squoval", colore: "#5E2750" } },
-  IMG_6126: { b: { len: "l", forma: "quadrata", colore: "#C9B6E4", finish: "glitter" } },
-  IMG_6127: { b: { len: "l", forma: "stiletto", colore: "#C9B6E4" } },
-  IMG_6129: { b: { len: "s", forma: "quadrata", colore: "#F2D4CF" }, a: { d: [3], c: { art: "cuori" } } },
-  IMG_6131: { b: { len: "l", forma: "mandorla", colore: "#B9E3D0" } },
-  IMG_6132: { b: { len: "s", forma: "squoval", colore: "#D6246E" }, a: { d: [3], c: { colore: "#F7F2EC", art: "farfalle" } } },
-  IMG_6133: { b: { len: "s", forma: "squoval", colore: "#D6246E" }, a: { d: [3], c: { colore: "#F7F2EC", art: "farfalle" } } },
-  IMG_6134: { b: { len: "s", forma: "quadrata", colore: "#F2D4CF", decor: "french", punta: "#FFFFFF" } },
-  IMG_6135: { b: { len: "s", forma: "squoval", colore: "#C8102E" } },
-  IMG_6136: { b: { len: "s", forma: "squoval", colore: "#F2685F" } },
-  IMG_6137: { b: { len: "s", forma: "squoval", colore: "#5A1A2E" } },
-  IMG_6138: { b: { len: "s", forma: "ovale", colore: "#F7F2EC" } },
-  IMG_6139: { b: { len: "s", forma: "ovale", colore: "#F7C6D0" } },
-  IMG_6140: { b: { len: "s", forma: "ovale", colore: "#151515", finish: "cateye" } },
-  IMG_6141: { b: { len: "l", forma: "quadrata", colore: "#F2D4CF", decor: "french", punta: "#C9B6E4" } },
-  IMG_6142: { b: { len: "l", forma: "ballerina", colore: "#D9B99B" } },
-  IMG_6143: { b: { len: "l", forma: "ballerina", colore: "#F2D4CF", decor: "french", punta: "#151515" } },
-  IMG_6144: { b: { len: "l", forma: "ballerina", colore: "#F2D4CF", decor: "babyboomer", punta: "#FFFFFF" } },
-  IMG_6145: { b: { len: "l", forma: "ballerina", colore: "#F2D4CF", decor: "french", punta: "#FFFFFF" } },
-  IMG_6146: { b: { len: "l", forma: "ballerina", colore: "#F2D4CF", decor: "french", punta: "#FFFFFF" }, a: { d: [2, 3], c: { decor: "ombre", punta: "#D6246E" } } },
-  IMG_6147: { b: { len: "l", forma: "quadrata", colore: "#F2D4CF", decor: "babyboomer", punta: "#FFFFFF" }, a: { d: [3], c: { art: "foil" } } },
-  IMG_6148: { b: { len: "m", forma: "mandorla", colore: "#F2D4CF" }, a: { d: [2, 3], c: { colore: "#D8A08F", finish: "glitter" } } },
-  IMG_6149: { b: { len: "l", forma: "quadrata", colore: "#F2D4CF", decor: "french", punta: "#C9B6E4" }, a: { d: [4], c: { decor: "nessuno", colore: "#5E2750", finish: "glitter" } } },
-  IMG_6152: { b: { len: "l", forma: "ballerina", colore: "#F2D4CF", decor: "ombre", punta: "#5B7FD6", finish: "glitter" } }
-};
 
 /* Suggerimenti rapidi per le note */
 const SUGGERIMENTI_NOTE = [
@@ -2815,24 +2763,7 @@ function stepViewer(d) { var n = GALLERIA.length; vw.k = (vw.k + d + n) % n; loa
 function syncLike() {
   var on = state.idee.indexOf(GALLERIA[vw.k][0]) >= 0, b = $("#viewerLike");
   b.setAttribute("aria-pressed", on ? "true" : "false"); b.innerHTML = on ? "♥ Mi piace questo ✓" : "♡ Mi piace questo";
-  $("#viewerTry").hidden = !(PROVA[GALLERIA[vw.k][0]] && state.phase === "config");
 }
-// "Prova sul modello": porta sul modello una versione semplificata della foto e la segna tra le preferite
-function provaNails(id) {
-  var P = PROVA[id], base = assign(defaultNail(), P.b);
-  var arr = [0, 1, 2, 3, 4].map(function () { return assign({}, base); });
-  if (P.a) P.a.d.forEach(function (i) { assign(arr[i], P.a.c); });
-  return arr;
-}
-$("#viewerTry").addEventListener("click", function () {
-  var id = GALLERIA[vw.k][0]; if (!PROVA[id]) return;
-  pushHistory();
-  state.nails = provaNails(id); state.sel = []; state.applica = "tutte";
-  if (state.idee.indexOf(id) < 0) state.idee.push(id);
-  $("#viewer").hidden = true; closeIdee(); syncIdeeGrid();
-  syncNails(); renderConfigChrome(); save();
-  toast("Ecco l'idea sul modello ✨ Ora puoi cambiarla come vuoi");
-});
 $("#viewerLike").addEventListener("click", function () {
   var id = GALLERIA[vw.k][0], i = state.idee.indexOf(id);
   if (i >= 0) state.idee.splice(i, 1); else { state.idee.push(id); sparkleAt(lastPointer.x, lastPointer.y); toast("Aggiunta! Ramona la vedrà nel riepilogo 💕"); }
