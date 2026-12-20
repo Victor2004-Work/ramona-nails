@@ -157,13 +157,24 @@ function createPhotoEngine(canvas, A, hooks) {
     for (k = 0; k < vs.length; k++) {
       v = vs[k];
       if (natural) { wl[k] = v <= 1 ? -this.natL(v) : 0; wr[k] = v <= 1 ? this.natR(v) : 0; continue; }
+      // fino al punto in cui l'unghia si stacca dal dito la forma segue sempre il contorno vero (lo smalto copre tutta l'unghia);
+      // la forma scelta restringe solo la parte libera
       var nl = v <= vj ? -this.natL(v) : wjL, nr = v <= vj ? this.natR(v) : wjR;
       var sf = shapeHalf(forma, (vmax - v) * Lp / h, total, cap);
-      wl[k] = Math.max(0, Math.min(nl, sf * wjL)); wr[k] = Math.max(0, Math.min(nr, sf * wjR));
+      wl[k] = Math.max(0, nl * sf); wr[k] = Math.max(0, nr * sf);
     }
     for (k = 0; k < vs.length; k++) L.push([-wl[k], vs[k]]);
     for (k = vs.length - 1; k >= 0; k--) R.push([wr[k], vs[k]]);
     var uvp = L.concat(R), xy = uvp.map(function (q) { return me.P(q[0], q[1]); });
+    // contorno allargato di 0,8 px: il bordo morbido cade sulla pelle e non lascia un filo di unghia nude alla cuticola e ai lati
+    var PAD = 0.8, nP = xy.length, ar = 0, xo = [];
+    for (k = 0; k < nP; k++) { var p1 = xy[k], p2 = xy[(k + 1) % nP]; ar += p1[0] * p2[1] - p2[0] * p1[1]; }
+    var sg = ar > 0 ? 1 : -1;
+    for (k = 0; k < nP; k++) {
+      var pa = xy[(k - 1 + nP) % nP], pb = xy[(k + 1) % nP], tx = pb[0] - pa[0], ty = pb[1] - pa[1], tl = Math.sqrt(tx * tx + ty * ty);
+      xo.push(tl < 1e-6 ? xy[k] : [xy[k][0] + sg * ty / tl * PAD, xy[k][1] - sg * tx / tl * PAD]);
+    }
+    xy = xo;
     var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     xy.forEach(function (p) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
     var m = 4; x0 = Math.floor(x0) - m; y0 = Math.floor(y0) - m; x1 = Math.ceil(x1) + m; y1 = Math.ceil(y1) + m;
