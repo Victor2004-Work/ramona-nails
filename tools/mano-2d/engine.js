@@ -18,6 +18,8 @@ function createPhotoEngine(canvas, A, hooks) {
   var baseCtx = baseCv.getContext("2d");
   var photoData = null, recolorMask = null, labCache = null, skinHex = "", skinTimer = 0;
   var FOCUS = A.focus || [190, 570, 1170, 1750];   // zona inquadrata all'inizio (x0,y0,x1,y1)
+  // luce della scena: lo smalto prende la stessa luce calda della pelle; i colori chiari hanno più chiaroscuro
+  var EXPO = A.expo || 0.94, WB = A.wb || [1, 0.985, 0.955], SHK = A.shadeK != null ? A.shadeK : 0.35;
 
   /* ---------- utilità colore ---------- */
   function hex2rgb(h) { h = String(h).replace("#", ""); var n = parseInt(h, 16) || 0; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
@@ -249,7 +251,11 @@ function createPhotoEngine(canvas, A, hooks) {
     }
     // riflessi sfocati (per l'opaco)
     var SB = blurArr(SP, w, h, 7);
-    sh.maps = { U: U, V: V, UO: UO, D: D, LG: LG, SP: SP, SB: SB, RIM: RIM, TR: TR, Q: Q, IN: IN, dist: dist };
+    // pixel da calcolare: l'unghia più una fascia di 3 px (bordi morbidi); il resto è tagliato dalla forma
+    var NEED = new Uint8Array(n), tmpN = new Uint8Array(n), R3 = 3;
+    for (y = 0; y < h; y++) { var run = -1e9; for (x = 0; x < w; x++) { if (IN[y * w + x]) run = x; tmpN[y * w + x] = x - run <= R3 ? 1 : 0; } run = 1e9; for (x = w - 1; x >= 0; x--) { if (IN[y * w + x]) run = x; if (run - x <= R3) tmpN[y * w + x] = 1; } }
+    for (x = 0; x < w; x++) { var rn = -1e9; for (y = 0; y < h; y++) { if (tmpN[y * w + x]) rn = y; NEED[y * w + x] = y - rn <= R3 ? 1 : 0; } rn = 1e9; for (y = h - 1; y >= 0; y--) { if (tmpN[y * w + x]) rn = y; if (rn - y <= R3) NEED[y * w + x] = 1; } }
+    sh.maps = { U: U, V: V, UO: UO, D: D, LG: LG, SP: SP, SB: SB, RIM: RIM, TR: TR, Q: Q, IN: IN, dist: dist, NEED: NEED };
     // canvas dei riflessi (screen bianco)
     var sc = document.createElement("canvas"); sc.width = w; sc.height = h;
     var scx = sc.getContext("2d"), id = scx.createImageData(w, h), pd = id.data;
@@ -312,14 +318,26 @@ function createPhotoEngine(canvas, A, hooks) {
     // french (come nelle anteprime): punta alta tipH, linea del sorriso curva verso la cuticola ai lati
     var nat = Lph, tipH = Math.max(T - nat * 0.92, T * 0.16, 0.36), smileC = T - tipH;
     var light = mixc(base, [1, 0.945, 0.85], 0.62), catLight = mixc(base, [1, 0.96, 0.9], 0.7);
-    var chromeHi = mixc(base, [1, 1, 1], 0.8), chromeLo = [base[0] * 0.22, base[1] * 0.22, base[2] * 0.24];
+    var chromeHi = mixc(base, [1, 1, 1], 0.8), chromeLo = [base[0] * base[0] * 0.4, base[1] * base[1] * 0.4, base[2] * base[2] * 0.42];
     var transK = 0.07 * (0.35 + 0.65 * Lb);
     var glossK = { lucido: 1, opaco: 0, glitter: 0.8, cateye: 0.9, chrome: 0, perlato: 0.9, velluto: 0.15 }[fin]; if (glossK == null) glossK = 1;
     var apexK = glossK * smooth(1.0, 1.35, sh.vmax) * 0.5;
     var art = cfg.art, isMarble = art === "marmo", isFoil = art === "foil", sd = this.i * 131 + 7, AO = [0, 0, 0];
     var veinDark = Lb > 0.42 ? [0.36, 0.34, 0.37] : [0.97, 0.96, 0.95], veinGold = [0.86, 0.68, 0.36], cloudC = Lb > 0.42 ? [0.78, 0.77, 0.78] : [0.62, 0.62, 0.64];
+    // tinta unita (il caso più comune): l'ombreggiatura dipende solo da D -> tabella precalcolata
+    var LUT = null, NEED = M.NEED, bR = base[0] * 255, bG = base[1] * 255, bB = base[2] * 255;
+    var shadeX = 1 + SHK * smooth(0.35, 0.9, Lb), eR = EXPO * WB[0], eG = EXPO * WB[1], eB = EXPO * WB[2];
+    if (dec === "nessuno" && !isMarble && !isFoil && (fin === "lucido" || fin === "glitter" || fin === "opaco")) {
+      var c0 = fin === "glitter" ? mixc(base, [1, 1, 1], 0.06) : base, l00 = 0.299 * c0[0] + 0.587 * c0[1] + 0.114 * c0[2] + 1e-4;
+      LUT = new Float32Array(1024 * 3);
+      for (var li = 0; li < 1024; li++) {
+        var Dl = li / 1023, exl = 1 + 1.5 * (1 - Dl), r0 = Math.pow(c0[0], exl), g0 = Math.pow(c0[1], exl), b0 = Math.pow(c0[2], exl);
+        var kl = l00 * Math.pow(Dl, 0.9) / (0.299 * r0 + 0.587 * g0 + 0.114 * b0 + 1e-4); LUT[li * 3] = r0 * kl; LUT[li * 3 + 1] = g0 * kl; LUT[li * 3 + 2] = b0 * kl;
+      }
+    }
     for (var j = 0; j < n; j++) {
       var o = j * 4;
+      if (!NEED[j]) { pd[o] = bR; pd[o + 1] = bG; pd[o + 2] = bB; pd[o + 3] = 255; continue; }
       var u = M.U[j], v = M.V[j], uo = M.UO[j], y = v * Lph, q = M.Q[j];
       var c = base;
       if (dec === "french") {
@@ -332,6 +350,7 @@ function createPhotoEngine(canvas, A, hooks) {
         c = mixc(c, tip, tb);
       }
       var Dv = M.D[j], Lg = M.LG[j], r, gg, b, fo = 0;
+      if (shadeX !== 1 && Dv < 1) Dv = Math.pow(Dv, shadeX);
       if (isMarble) {
         marble(uo * 1.0, y, sd, AO);
         c = mixc(c, cloudC, AO[2] * 0.22); c = mixc(c, veinDark, AO[0] * 0.78); c = mixc(c, veinGold, AO[1] * 0.9);
@@ -368,14 +387,19 @@ function createPhotoEngine(canvas, A, hooks) {
         }
         // ombra che non ingrigisce: le zone scure diventano più sature (come il gel vero sul letto ungueale)
         if (fo > 0) { Dv = Dv + (1 - Dv) * 0.5 * fo; Lg = 1 - (1 - Lg) * (1 - fo * 0.35 * Math.pow(AO[1] * AO[2] * 1.6, 3)); }
-        var ex = 1 + 1.5 * (1 - Dv);
-        r = Math.pow(c[0], ex); gg = Math.pow(c[1], ex); b = Math.pow(c[2], ex);
-        var l0 = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] + 1e-4, l1 = 0.299 * r + 0.587 * gg + 0.114 * b + 1e-4, kk = l0 * Math.pow(Dv, 0.9) / l1;
-        r *= kk; gg *= kk; b *= kk;
+        if (LUT) { var lx = ((Dv < 0 ? 0 : Dv > 1 ? 1 : Dv) * 1023 + 0.5 | 0) * 3; r = LUT[lx]; gg = LUT[lx + 1]; b = LUT[lx + 2]; }
+        else {
+          var ex = 1 + 1.5 * (1 - Dv);
+          r = Math.pow(c[0], ex); gg = Math.pow(c[1], ex); b = Math.pow(c[2], ex);
+          var l0 = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] + 1e-4, l1 = 0.299 * r + 0.587 * gg + 0.114 * b + 1e-4, kk = l0 * Math.pow(Dv, 0.9) / l1;
+          r *= kk; gg *= kk; b *= kk;
+        }
         // riflesso lungo l'apice per le estensioni (la luce scorre sulla curva del gel)
         if (apexK > 0 && v > 0.55) { var ap = apexK * smooth(0.55, 0.95, v) * (1 - smooth(sh.vmax - 0.25, sh.vmax, v)) * (Math.exp(-Math.pow((uo - 0.5) / 0.16, 2)) * 0.55 + Math.exp(-Math.pow((uo - 0.52) / 0.05, 2)) * 0.35); Lg = 1 - (1 - Lg) * (1 - ap); }
         r = 1 - (1 - r) * (1 - Lg); gg = 1 - (1 - gg) * (1 - Lg); b = 1 - (1 - b) * (1 - Lg);
       }
+      // stessa luce della foto: lo smalto è illuminato come la pelle intorno (non "incollato" sopra)
+      r *= eR; gg *= eG; b *= eB;
       // spessore del bordo libero: più chiaro, un filo traslucido
       var rim = M.RIM[j] * (fin === "chrome" ? 0.25 : 0.42), trn = M.TR[j];
       var edgeLine = M.RIM[j] > 0 ? smooth(1.1, 0.2, M.dist[j]) * (0.05 + 0.06 * trn) : 0;
@@ -388,7 +412,7 @@ function createPhotoEngine(canvas, A, hooks) {
     x1.putImageData(id, 0, 0);
     // tela finale ad alta risoluzione
     var cv = sized(this.cv || (this.cv = document.createElement("canvas")), w * K, h * K), x = cv.getContext("2d");
-    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "medium";   // ingrandimento 2x: bilineare basta
     x.drawImage(c1, 0, 0, w * K, h * K);
     // (art definito sopra)
     if (fin === "glitter") this.glitter(x, sh, cfg, M);
@@ -590,7 +614,7 @@ function createPhotoEngine(canvas, A, hooks) {
   function drawNow(c, vw, cw, ch, scale, ui) {
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch);
     c.setTransform(scale * vw.s, 0, 0, scale * vw.s, scale * vw.tx, scale * vw.ty);
-    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = vw.s < 1 ? "high" : "medium";
     // bordi della foto prolungati (sfondo grigio sfumato)
     var bx0 = -vw.tx / vw.s - 2, by0 = -vw.ty / vw.s - 2, bx1 = (cw / scale - vw.tx) / vw.s + 2, by1 = (ch / scale - vw.ty) / vw.s + 2;
     if (bx0 < 0) c.drawImage(baseCv, 0, 0, 1, H, bx0, 0, -bx0 + 0.5, H);
@@ -726,16 +750,27 @@ function createPhotoEngine(canvas, A, hooks) {
       var mc = document.createElement("canvas"); mc.width = W; mc.height = H; var mx = mc.getContext("2d"); mx.drawImage(r[1], 0, 0);
       var md = mx.getImageData(0, 0, W, H).data; recolorMask = new Uint8Array(W * H); for (var k = 0; k < W * H; k++) recolorMask[k] = md[k * 4];
       prepareSkin(); applySkin(skinHex || REF_HEX);
-      nails.forEach(function (N) { if (N && cfgs[N.i]) N.render(cfgs[N.i]); });
+      nails.forEach(function (N) { if (N && cfgs[N.i]) renderNail(N.i); });
       api.resize(); kickAnim();
     });
 
+  /* le unghie da ridisegnare si fanno una per fotogramma (o più, se c'è tempo): il telefono resta fluido */
+  var dirty = {}, qRaf = 0, QORDER = [2, 1, 3, 4, 0];
+  function renderNail(i) { var N = nails[i]; delete dirty[i]; if (!N || !N.mN || !cfgs[i]) return; N.render(cfgs[i]); N.cfgKey = JSON.stringify(cfgs[i]); }
+  function processQueue() {
+    qRaf = 0; var t0 = performance.now(), did = false;
+    for (var k = 0; k < QORDER.length; k++) { var i = QORDER[k]; if (!dirty[i]) continue; renderNail(i); did = true; if (performance.now() - t0 > 9) break; }
+    if (Object.keys(dirty).length) qRaf = requestAnimationFrame(processQueue);
+    if (did) { if (raf) { cancelAnimationFrame(raf); raf = 0; } drawNow(ctx, view, canvas.width, canvas.height, dpr, true); kickAnim(); refitSoon(); }
+  }
+  function flushQueue() { if (qRaf) { cancelAnimationFrame(qRaf); qRaf = 0; } Object.keys(dirty).forEach(function (i) { renderNail(+i); }); }
   var api = {
     ready: ready,
     updateNail: function (i, cfg) {
       cfgs[i] = { len: cfg.len, forma: cfg.forma, colore: cfg.colore, finish: cfg.finish, decor: cfg.decor, punta: cfg.punta, art: cfg.art };
       var N = nails[i]; if (!N || !N.mN) return;
-      N.render(cfgs[i]); draw(); kickAnim(); refitSoon();
+      if (N.cfgKey === JSON.stringify(cfgs[i])) return;          // niente da ridisegnare
+      dirty[i] = 1; if (!qRaf) qRaf = requestAnimationFrame(processQueue);
     },
     setSkin: function (hex) {
       hex = String(hex || REF_HEX).toUpperCase(); if (hex === skinHex) return; skinHex = hex;
@@ -756,7 +791,7 @@ function createPhotoEngine(canvas, A, hooks) {
     get zoom() { return view.z; },
     // foto per riepilogo e scheda: tutte le unghie dentro, e la foto copre sempre tutta l'immagine
     capture: function (w, h) {
-      w = w || 960; h = h || 1080;
+      w = w || 960; h = h || 1080; flushQueue();
       var c = document.createElement("canvas"); c.width = w; c.height = h; var x = c.getContext("2d");
       var B = frameBox(), fw = B[2] - B[0], fh = B[3] - B[1], s = Math.max(Math.min(w / fw, h / fh), w / W, h / H);
       var tx = w / 2 - (B[0] + fw / 2) * s, ty = h / 2 - (B[1] + fh / 2) * s;
@@ -765,7 +800,7 @@ function createPhotoEngine(canvas, A, hooks) {
       return c.toDataURL("image/jpeg", 0.9);
     },
     // per i test
-    _debug: { nails: nails, view: view, fit: fit, draw: function () { drawNow(ctx, view, canvas.width, canvas.height, dpr, true); } }
+    _debug: { nails: nails, view: view, fit: fit, flush: flushQueue, draw: function () { flushQueue(); drawNow(ctx, view, canvas.width, canvas.height, dpr, true); } }
   };
   return api;
 }
