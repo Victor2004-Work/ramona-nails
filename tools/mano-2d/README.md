@@ -1,0 +1,48 @@
+# Mano 2D fotorealistica – come si rifanno gli asset
+
+Il modello dell'app è una foto vera della mano (`Base-Mano.webp`, 1440×1800). Le unghie vengono
+ridisegnate in tempo reale sopra la foto dal motore in `engine.js`, usando le mappe preparate qui
+(maschera di ogni unghia, ombreggiatura, riflessi, asse dell'unghia, maschera della pelle).
+
+Serve Python 3 con `pip install opencv-python pillow numpy`. I comandi si lanciano dalla cartella del progetto.
+
+## Rifare la mano
+
+```
+python3 tools/mano-2d/build_assets.py Base-Mano.webp tools/mano-2d/poligoni/mano.json build/mano --focus 190,570,1170,1750
+python3 tools/mano-2d/embed.py --mano build/mano/asset.json
+```
+
+`build/mano/` contiene anche le immagini di controllo (`ctrl_full.png`, `nail_masks.png`, `skin_mask.png`).
+
+## Aggiungere il pollice (thumb.webp)
+
+1. Apri `tools/mask-editor.html` nel browser, poi «Apri foto» → `thumb.webp`.
+2. Scegli «Pollice», tocca i punti tutto intorno all'unghia, poi «📍 Segna la punta» e tocca il centro del bordo libero.
+3. «Scarica JSON» e salvalo come `tools/mano-2d/poligoni/pollice.json`.
+4. ```
+   python3 tools/mano-2d/build_assets.py thumb.webp tools/mano-2d/poligoni/pollice.json build/pollice
+   python3 tools/mano-2d/embed.py --pollice build/pollice/asset.json
+   ```
+
+L'app mostra da sola il selettore «Mano | Pollice» e il pollice diventa selezionabile.
+Per toglierlo: `python3 tools/mano-2d/embed.py --pollice nessuno`.
+
+## Correggere i contorni della mano
+
+Con l'editor si può aprire `Base-Mano.webp` insieme a `tools/mano-2d/poligoni/mano.json` («Apri JSON»),
+spostare i punti e riscaricare il file. Poi si rifà la mano come sopra.
+
+## Galleria «Idee»
+
+```
+python3 tools/mano-2d/galleria.py esempi/
+python3 tools/mano-2d/embed.py
+```
+
+Ridimensiona le foto (lato lungo 1400 px), le converte in webp all'80%, crea le miniature in
+`assets/esempi/mini/` e toglie i dati EXIF. Se la cartella `assets/esempi/` non c'è, l'app nasconde la sezione.
+
+## Pubblicare
+
+Va caricata tutta la cartella: `index.html` **e** `assets/`. La cartella `tools/` non serve all'app.

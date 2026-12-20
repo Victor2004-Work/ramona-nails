@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Contorni delle unghie – strumento</title>
+<style>
+:root{--rosa:#B06674;--ink:#3D2A31;--muted:#6C5460;--line:#EAD6D3}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#FFF8F2}
+body{display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:#fff;border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0 8px 0 0;color:#8E4A57}
+button,label.btn{font:inherit;font-weight:600;font-size:14px;min-height:40px;padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button[aria-pressed="true"]{background:var(--rosa);border-color:var(--rosa);color:#fff}
+button.primary{background:var(--rosa);border-color:var(--rosa);color:#fff}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sep{width:1px;height:28px;background:var(--line);margin:0 4px}
+main{flex:1;min-height:0;position:relative;background:#2B292A;overflow:hidden;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#help{position:absolute;left:10px;bottom:10px;max-width:min(560px,calc(100% - 20px));background:rgba(255,255,255,.92);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.4;color:var(--muted)}
+#help b{color:var(--ink)}
+#drop{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#eee;font-size:18px;text-align:center;padding:20px;pointer-events:none}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+input[type=file]{display:none}
+#status{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Contorni delle unghie</h1>
+  <div class="group">
+    <label class="btn">📷 Apri foto<input type="file" id="fFoto" accept="image/*"></label>
+    <label class="btn">📂 Apri JSON<input type="file" id="fJson" accept=".json,application/json"></label>
+  </div>
+  <span class="sep"></span>
+  <div class="group" id="nails"></div>
+  <span class="sep"></span>
+  <div class="group">
+    <button id="bTip" aria-pressed="false" title="Poi tocca la punta dell'unghia (il bordo libero)">📍 Segna la punta</button>
+    <button id="bUndo">↩︎ Togli ultimo punto</button>
+    <button id="bClear">🗑 Cancella questa unghia</button>
+  </div>
+  <span class="sep"></span>
+  <div class="group">
+    <button id="bZin">+</button><button id="bZout">−</button><button id="bFit">Adatta</button>
+    <label class="btn"><input type="checkbox" id="cSmooth" checked style="display:inline;margin:0"> Contorno morbido</label>
+    <button class="primary" id="bSave">⬇︎ Scarica JSON</button>
+  </div>
+  <span id="status"></span>
+</header>
+<main id="main">
+  <canvas id="cv"></canvas>
+  <div id="drop">Apri la foto (Base-Mano.webp o thumb.webp) con «Apri foto»,<br>oppure trascinala qui.</div>
+  <div id="help">
+    <b>Come si usa:</b> scegli l'unghia in alto, poi tocca/clicca i punti tutto intorno al suo bordo (10–20 punti bastano).
+    Trascina un punto per spostarlo, doppio clic su un punto per toglierlo.
+    Con <b>📍 Segna la punta</b> tocca il centro del bordo libero: serve a sapere da che parte si allunga l'unghia.
+    Zoom: rotellina o due dita; per spostarti trascina lo sfondo. Alla fine <b>Scarica JSON</b> e passalo a
+    <code>tools/mano-2d/build_assets.py</code>.
+  </div>
+</main>
+<script>
+(function () {
+"use strict";
+var KEYS = [
+  { k: "pollice", n: "Pollice", c: "#F4A261" }, { k: "indice", n: "Indice", c: "#2EC4B6" }, { k: "medio", n: "Medio", c: "#E71D36" },
+  { k: "anulare", n: "Anulare", c: "#9B5DE5" }, { k: "mignolo", n: "Mignolo", c: "#00BBF9" },
+  { k: "_escludi", n: "Zona da non ricolorare", c: "#FFD166" }
+];
+var cv = document.getElementById("cv"), ctx = cv.getContext("2d"), main = document.getElementById("main");
+var img = null, imgName = "foto", W = 0, H = 0;
+var pts = {}, tips = {}, cur = "indice", tipMode = false;
+KEYS.forEach(function (o) { pts[o.k] = []; });
+var view = { s: 1, x: 0, y: 0 }, dpr = 1;
+
+var bar = document.getElementById("nails");
+bar.innerHTML = KEYS.map(function (o) { return '<button data-k="' + o.k + '" aria-pressed="false"><span class="dot" style="background:' + o.c + '"></span>' + o.n + "</button>"; }).join("");
+bar.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; cur = b.getAttribute("data-k"); setTip(false); syncUi(); draw(); });
+function syncUi() {
+  Array.prototype.forEach.call(bar.children, function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-k") === cur ? "true" : "false"); });
+  var done = KEYS.filter(function (o) { return pts[o.k].length >= 3; }).map(function (o) { return o.n + (o.k[0] !== "_" ? (tips[o.k] ? " ✓📍" : " (manca 📍)") : ""); });
+  document.getElementById("status").textContent = done.length ? "Pronte: " + done.join(", ") : "";
+}
+function setTip(on) { tipMode = on; document.getElementById("bTip").setAttribute("aria-pressed", on ? "true" : "false"); }
+document.getElementById("bTip").onclick = function () { setTip(!tipMode); };
+document.getElementById("bUndo").onclick = function () { pts[cur].pop(); syncUi(); draw(); };
+document.getElementById("bClear").onclick = function () { if (pts[cur].length && !confirm("Cancello tutti i punti di questa unghia?")) return; pts[cur] = []; delete tips[cur]; syncUi(); draw(); };
+document.getElementById("bZin").onclick = function () { zoomAt(view.s * 1.5, main.clientWidth / 2, main.clientHeight / 2); };
+document.getElementById("bZout").onclick = function () { zoomAt(view.s / 1.5, main.clientWidth / 2, main.clientHeight / 2); };
+document.getElementById("bFit").onclick = fit;
+document.getElementById("cSmooth").onchange = draw;
+
+/* ---------- file ---------- */
+function openImage(file) {
+  if (!file) return; imgName = file.name.replace(/\.[^.]+$/, "");
+  var r = new FileReader(); r.onload = function () { var im = new Image(); im.onload = function () { img = im; W = im.naturalWidth; H = im.naturalHeight; document.getElementById("drop").hidden = true; fit(); }; im.src = r.result; }; r.readAsDataURL(file);
+}
+document.getElementById("fFoto").onchange = function (e) { openImage(e.target.files[0]); };
+document.getElementById("fJson").onchange = function (e) {
+  var f = e.target.files[0]; if (!f) return; var r = new FileReader();
+  r.onload = function () {
+    try {
+      var d = JSON.parse(r.result), raw = d._punti || {};
+      KEYS.forEach(function (o) {
+        var src = raw[o.k] || d[o.k];
+        if (o.k === "_escludi" && !raw[o.k] && Array.isArray(d._escludi)) src = d._escludi[0];
+        if (Array.isArray(src) && src.length >= 3) pts[o.k] = thin(src, raw[o.k] ? 1 : 24);
+      });
+      tips = d._punte || {};
+      if (d._angoli) Object.keys(d._angoli).forEach(function (k) { if (!tips[k] && pts[k] && pts[k].length) { var c = centroid(pts[k]), a = d._angoli[k] * Math.PI / 180; tips[k] = [c[0] + Math.sin(a) * 60, c[1] + Math.cos(a) * 60]; } });
+      syncUi(); draw();
+    } catch (er) { alert("Questo file non sembra un JSON dei contorni."); }
+  }; r.readAsText(f);
+};
+main.addEventListener("dragover", function (e) { e.preventDefault(); });
+main.addEventListener("drop", function (e) { e.preventDefault(); var f = e.dataTransfer.files[0]; if (f && /image/.test(f.type)) openImage(f); });
+// i contorni densi (già lisci) diventano pochi punti modificabili
+function thin(p, n) { if (n <= 1 || p.length <= 40) return p.map(function (q) { return [q[0], q[1]]; }); var out = [], step = p.length / n; for (var i = 0; i < n; i++) { var q = p[Math.floor(i * step)]; out.push([q[0], q[1]]); } return out; }
+
+/* ---------- vista ---------- */
+function resize() { dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = main.clientWidth * dpr; cv.height = main.clientHeight * dpr; draw(); }
+function fit() { if (!img) return; var s = Math.min(main.clientWidth / W, main.clientHeight / H) * 0.96; view.s = s; view.x = (main.clientWidth - W * s) / 2; view.y = (main.clientHeight - H * s) / 2; draw(); }
+function zoomAt(s, cx, cy) { s = Math.max(0.05, Math.min(16, s)); var ix = (cx - view.x) / view.s, iy = (cy - view.y) / view.s; view.s = s; view.x = cx - ix * s; view.y = cy - iy * s; draw(); }
+function toImg(x, y) { return [(x - view.x) / view.s, (y - view.y) / view.s]; }
+function toScr(p) { return [p[0] * view.s + view.x, p[1] * view.s + view.y]; }
+window.addEventListener("resize", resize);
+
+/* ---------- curva morbida (Catmull-Rom chiusa) ---------- */
+function smoothClosed(p, per) {
+  if (p.length < 3) return p.slice(); var out = [], n = p.length;
+  for (var i = 0; i < n; i++) {
+    var p0 = p[(i - 1 + n) % n], p1 = p[i], p2 = p[(i + 1) % n], p3 = p[(i + 2) % n];
+    for (var k = 0; k < per; k++) {
+      var t = k / per, t2 = t * t, t3 = t2 * t;
+      out.push([0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+                0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]);
+    }
+  }
+  return out;
+}
+function centroid(p) { var x = 0, y = 0; p.forEach(function (q) { x += q[0]; y += q[1]; }); return [x / p.length, y / p.length]; }
+function outline(k) { return document.getElementById("cSmooth").checked ? smoothClosed(pts[k], 8) : pts[k]; }
+
+/* ---------- disegno ---------- */
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!img) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = view.s < 3;
+  ctx.drawImage(img, view.x, view.y, W * view.s, H * view.s);
+  KEYS.forEach(function (o) {
+    var p = pts[o.k]; if (!p.length) return; var on = o.k === cur, q = p.length >= 3 ? outline(o.k) : p;
+    ctx.beginPath(); q.forEach(function (a, i) { var s = toScr(a); if (i) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]); }); if (p.length >= 3) ctx.closePath();
+    ctx.strokeStyle = o.c; ctx.lineWidth = on ? 2 : 1.3; ctx.globalAlpha = on ? 1 : 0.75; ctx.stroke();
+    if (p.length >= 3) { ctx.fillStyle = o.c; ctx.globalAlpha = on ? 0.12 : 0.06; ctx.fill(); }
+    ctx.globalAlpha = 1;
+    if (on) p.forEach(function (a, i) { var s = toScr(a); ctx.beginPath(); ctx.arc(s[0], s[1], i === p.length - 1 ? 6 : 4.5, 0, 7); ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = o.c; ctx.stroke(); });
+    var t = tips[o.k];
+    if (t && p.length >= 3) { var c = toScr(centroid(p)), ts = toScr(t); ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(ts[0], ts[1]); ctx.strokeStyle = o.c; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]); ctx.font = "18px sans-serif"; ctx.fillText("📍", ts[0] - 9, ts[1] - 2); }
+  });
+}
+
+/* ---------- puntatore: aggiungi / sposta punti, sposta e ingrandisci la vista ---------- */
+var P = {}, drag = null, lastClick = { t: 0, i: -1 };
+function loc(e) { var r = main.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+function hitPoint(x, y) { var p = pts[cur], best = -1, bd = 14; for (var i = 0; i < p.length; i++) { var s = toScr(p[i]), d = Math.hypot(s[0] - x, s[1] - y); if (d < bd) { bd = d; best = i; } } return best; }
+main.addEventListener("pointerdown", function (e) {
+  if (!img) return; var p = loc(e); P[e.pointerId] = p; try { main.setPointerCapture(e.pointerId); } catch (er) { }
+  var ids = Object.keys(P);
+  if (ids.length === 2) { var a = P[ids[0]], b = P[ids[1]]; drag = { type: "pinch", d0: Math.hypot(a[0] - b[0], a[1] - b[1]), s0: view.s, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; return; }
+  var hi = tipMode ? -1 : hitPoint(p[0], p[1]);
+  if (hi >= 0) {
+    var now = Date.now(); if (now - lastClick.t < 350 && lastClick.i === hi) { pts[cur].splice(hi, 1); lastClick.t = 0; syncUi(); draw(); drag = null; return; }
+    lastClick = { t: now, i: hi }; drag = { type: "point", i: hi };
+  } else drag = { type: "pan", p0: p, x0: view.x, y0: view.y, moved: false };
+});
+main.addEventListener("pointermove", function (e) {
+  if (!drag || !P[e.pointerId]) return; var p = loc(e); P[e.pointerId] = p;
+  if (drag.type === "pinch") { var ids = Object.keys(P); if (ids.length < 2) return; var a = P[ids[0]], b = P[ids[1]], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; view.x += m[0] - drag.m[0]; view.y += m[1] - drag.m[1]; drag.m = m; zoomAt(drag.s0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.max(10, drag.d0), m[0], m[1]); }
+  else if (drag.type === "point") { pts[cur][drag.i] = toImg(p[0], p[1]); draw(); }
+  else { var dx = p[0] - drag.p0[0], dy = p[1] - drag.p0[1]; if (Math.hypot(dx, dy) > 5) drag.moved = true; if (drag.moved) { view.x = drag.x0 + dx; view.y = drag.y0 + dy; draw(); } }
+});
+function up(e) {
+  var p = P[e.pointerId]; delete P[e.pointerId]; if (!drag || !p) return;
+  if (drag.type === "pinch") { if (!Object.keys(P).length) drag = null; return; }
+  if (drag.type === "pan" && !drag.moved && e.type !== "pointercancel") {
+    var q = toImg(p[0], p[1]); q = [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10];
+    if (tipMode) { tips[cur] = q; setTip(false); } else pts[cur].push(q);
+    syncUi(); draw();
+  }
+  drag = null;
+}
+main.addEventListener("pointerup", up); main.addEventListener("pointercancel", up);
+main.addEventListener("wheel", function (e) { e.preventDefault(); var p = loc(e); zoomAt(view.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), p[0], p[1]); }, { passive: false });
+document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key === "z") { pts[cur].pop(); syncUi(); draw(); e.preventDefault(); } });
+
+/* ---------- esporta (formato di build_assets.py) ---------- */
+document.getElementById("bSave").onclick = function () {
+  var out = {}, ang = {}, missing = [];
+  KEYS.forEach(function (o) {
+    if (pts[o.k].length < 3) return;
+    var poly = outline(o.k).map(function (q) { return [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]; });
+    if (o.k === "_escludi") { out._escludi = [poly]; return; }
+    out[o.k] = poly;
+    if (tips[o.k]) { var c = centroid(pts[o.k]), t = tips[o.k]; ang[o.k] = Math.round(Math.atan2(t[0] - c[0], t[1] - c[1]) * 180 / Math.PI * 2) / 2; }
+    else missing.push(o.n);
+  });
+  if (!Object.keys(out).filter(function (k) { return k[0] !== "_"; }).length) { alert("Disegna almeno un'unghia (3 punti o più)."); return; }
+  if (missing.length && !confirm("Manca la punta (📍) per: " + missing.join(", ") + ".\nSenza, la direzione viene stimata e va bene solo se l'unghia punta verso il basso. Scarico lo stesso?")) return;
+  out._angoli = ang; out._punti = {}; out._punte = tips; out._foto = { nome: imgName, w: W, h: H };
+  KEYS.forEach(function (o) { if (pts[o.k].length >= 3) out._punti[o.k] = pts[o.k]; });
+  var blob = new Blob([JSON.stringify(out)], { type: "application/json" }), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = imgName + "_poligoni.json"; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+};
+syncUi(); resize();
+})();
+</script>
+</body>
+</html>
