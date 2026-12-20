@@ -5,7 +5,7 @@ uso:  python3 build_assets.py FOTO POLIGONI.json CARTELLA_USCITA [--focus x0,y0,
 POLIGONI.json (lo scarica tools/mask-editor.html):
   { "indice": [[x,y],...], "medio": [...], ...,      # una chiave per unghia: pollice, indice, medio, anulare, mignolo
     "_escludi": [[[x,y],...]],                       # facoltativo: zone da non ricolorare (es. un pollice di taglio)
-    "_angoli": {"indice": -24, ...} }                # facoltativo: direzione dell'unghia in gradi (verso la punta)
+    "_angoli": {"indice": -33, ...} }                # facoltativo: direzione dell'unghia e dell'estensione in gradi (come GEOMETRIA_UNGHIE)
 Senza _angoli la direzione viene stimata dalla forma dell'unghia (va bene se la punta è verso il basso).
 Uscita: asset.json (da incorporare con embed.py) + immagini di controllo."""
 import sys, os, json, base64, io, argparse, numpy as np, cv2
@@ -66,7 +66,7 @@ nails = {}; hole_all = np.zeros((H,W),np.uint8); base = img.copy(); rngn = np.ra
 mask_all = np.zeros((H,W),np.float32)
 ctrl = img.copy()
 for k in NAMES:
-    span = 4 if '_punte' in polys else 2          # punte segnate a mano nell'editor: direzione approssimativa
+    span = 0                                      # con _angoli la direzione è quella della tabella (GEOMETRIA_UNGHIE in index.html)
     P = polys[k]; f = fit_frame(P, guess[k], span) if k in guess else fit_frame(P, pca_angle(P), 8)
     m = raster_soft(P, H, W, blur=0.6); mask_all = np.maximum(mask_all, m)
     mb = (m>0.02).astype(np.uint8)
@@ -91,7 +91,6 @@ for k in NAMES:
     maps = np.dstack([np.clip(N*2.55,0,255), np.clip(alpha*255,0,255), np.clip(mm*255,0,255)]).round().astype(np.uint8)
     nails[k] = dict(frame=f, box=[x0,y0,x1-x0,y1-y0], Lp=round(Lp,2), h=round(float(h),2), Lref=round(Lref*2.55,2),
                     uv=np.c_[uu,vv].round(4).tolist(), maps=png_b64(maps,'RGB'))
-    if polys.get('_curva', {}).get(k): nails[k]['bend'] = float(polys['_curva'][k])   # estensione che piega verso l'asse del dito
     # --- pelle sotto l'unghia (per "extra corta" e angoli tagliati) ---
     Uf, Vf = uv_of(f, X, Y)
     near = cv2.dilate(mb, cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(5,5)))*(Vf>0.45).astype(np.uint8)

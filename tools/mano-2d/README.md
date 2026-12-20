@@ -28,6 +28,16 @@ python3 tools/mano-2d/embed.py --mano build/mano/asset.json
 L'app mostra da sola il selettore «Mano | Pollice» e il pollice diventa selezionabile.
 Per toglierlo: `python3 tools/mano-2d/embed.py --pollice nessuno`.
 
+## Asse delle unghie e calibrazione
+
+La direzione di ogni unghia (e della sua estensione) è nella tabella `GEOMETRIA_UNGHIE`, in cima alla
+configurazione di `index.html`: `asse` in gradi, `sposta` in pixel della foto, `largh` come scala della larghezza.
+Aprendo l'app con `?debug=1` (es. `index.html?debug=1`) compaiono sulle unghie il contorno vero, la linea
+cuticola → bordo libero misurata sulla maschera, l'asse usato e il contorno dell'estensione, più un pannello con
+gli slider per ogni unghia. «Stampa valori» scrive in console la tabella da incollare in `index.html`.
+Se cambi `asse`, metti lo stesso valore in `_angoli` di `poligoni/mano.json` e rifai la mano (la pelle ricostruita
+sotto la punta segue quell'asse).
+
 ## Correggere i contorni della mano
 
 Con l'editor si può aprire `Base-Mano.webp` insieme a `tools/mano-2d/poligoni/mano.json` («Apri JSON»),
