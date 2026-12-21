@@ -134,7 +134,8 @@ function createPhotoEngine(canvas, A, hooks) {
   /* asse (gradi), sposta (px di traverso, + verso il lato del mignolo), largh (scala della larghezza dell'estensione) */
   Nail.prototype.setGeo = function (g) {
     g = g || {};
-    var G = this.geo = { asse: g.asse != null && isFinite(g.asse) ? +g.asse : this.ang0, sposta: +g.sposta || 0, largh: g.largh != null && isFinite(g.largh) ? +g.largh : 1 };
+    var G = this.geo = { asse: g.asse != null && isFinite(g.asse) ? +g.asse : this.ang0, sposta: +g.sposta || 0, largh: g.largh != null && isFinite(g.largh) ? +g.largh : 1,
+      curva: +g.curva || 0, lung: g.lung != null && isFinite(g.lung) && +g.lung > 0 ? +g.lung : 1 };
     var D = dirOf(G.asse), d = D.d, n = D.n, P = this.poly, i;
     // fianchi dell'unghia come rette, misurati con l'asse scelto (come build_assets.fit_frame)
     var T = [], S = [], t0 = 1e9, t1 = -1e9;
@@ -150,6 +151,8 @@ function createPhotoEngine(canvas, A, hooks) {
     this.h = ((f.pr[0] - f.pl[0]) * this.tF + f.pr[1] - f.pl[1]) / 2;
     this.kc = (f.pl[0] + f.pr[0]) / 2;                    // inclinazione dei fianchi rispetto all'asse
     this.ta = t0 + 0.5 * Ln; this.tb = t1;                 // tratto in cui la linea centrale si raddrizza
+    // "curva": oltre il bordo libero la direzione ruota piano (gradi raggiunti in punta all'extra lunga), senza angoli
+    this.kq = G.curva * Math.PI / 180 / Math.max(1, (LEN_EXT.xl - NATURAL_EXT) * 2 * this.h * G.lung);
     // contorno naturale in uv -> estensione a sinistra/destra per ogni v
     var NV = this.NV, uL = new Float32Array(NV), uR = new Float32Array(NV), uv = [], o = [0, 0], k;
     for (i = 0; i < P.length; i++) { this.UV(P[i][0], P[i][1], o); uv.push([o[0], o[1]]); }
@@ -172,17 +175,23 @@ function createPhotoEngine(canvas, A, hooks) {
     var f = this.f, ta = this.ta, L = this.tb - ta, m = (f.pl[1] + f.pr[1]) / 2 + this.kc * Math.min(t, ta);
     if (t > ta) { var x = Math.min(t, this.tb) - ta; m += this.kc * (x - x * x / (2 * L)); }
     if (this.geo.sposta) m += this.geo.sposta * smooth(ta, this.tb, t);
+    if (this.kq && t > this.tb) { var y = this.kq * (t - this.tb); m -= Math.log(Math.cos(y)) / this.kq; }
     return m;
   };
+  Nail.prototype.phi = function (t) { return this.kq && t > this.tb ? this.kq * (t - this.tb) : 0; };
+  // con la curva la sezione resta perpendicolare alla linea centrale (normale ruotata): il taglio in punta è dritto
   Nail.prototype.P = function (u, v) {
     var f = this.f, t = f.t0 + v * this.Lp, tt = Math.min(t, this.tF);
-    var hw = ((f.pr[0] - f.pl[0]) * tt + f.pr[1] - f.pl[1]) / 2, s = this.mid(t) + u * hw;
-    return [f.d[0] * t + f.n[0] * s, f.d[1] * t + f.n[1] * s];
+    var hw = ((f.pr[0] - f.pl[0]) * tt + f.pr[1] - f.pl[1]) / 2, m = this.mid(t), ph = this.phi(t), s = m + u * hw, ta = t;
+    if (ph) { s = m + u * hw * Math.cos(ph); ta = t - u * hw * Math.sin(ph); }
+    return [f.d[0] * ta + f.n[0] * s, f.d[1] * ta + f.n[1] * s];
   };
   Nail.prototype.UV = function (x, y, out) {
-    var f = this.f, t = x * f.d[0] + y * f.d[1], s = x * f.n[0] + y * f.n[1], tt = Math.min(t, this.tF);
-    var hw = ((f.pr[0] - f.pl[0]) * tt + f.pr[1] - f.pl[1]) / 2;
-    out[0] = (s - this.mid(t)) / hw; out[1] = (t - f.t0) / this.Lp; return out;
+    var f = this.f, t0 = x * f.d[0] + y * f.d[1], s = x * f.n[0] + y * f.n[1], t = t0, ph = 0, u = 0;
+    var hw = ((f.pr[0] - f.pl[0]) * this.tF + f.pr[1] - f.pl[1]) / 2;        // oltre tF la larghezza è costante
+    if (this.kq && t0 > this.tb - 2 * hw) for (var it = 0; it < 4; it++) { ph = this.phi(t); u = (s - this.mid(t)) / (hw * Math.cos(ph)); t = t0 + u * hw * Math.sin(ph); }
+    var tt = Math.min(t, this.tF); hw = ((f.pr[0] - f.pl[0]) * tt + f.pr[1] - f.pl[1]) / 2; ph = this.phi(t);
+    out[0] = (s - this.mid(t)) / (hw * Math.cos(ph)); out[1] = (t - f.t0) / this.Lp; return out;
   };
   Nail.prototype.natL = function (v) { var k = Math.round(Math.max(0, Math.min(1, v)) * (this.NV - 1)); return this.uL[k]; };
   Nail.prototype.natR = function (v) { var k = Math.round(Math.max(0, Math.min(1, v)) * (this.NV - 1)); return this.uR[k]; };
@@ -213,12 +222,13 @@ function createPhotoEngine(canvas, A, hooks) {
   Nail.prototype.shape = function (forma, len) {
     var key = forma + "|" + len; if (this.shapes[key]) return this.shapes[key];
     var me = this, Lp = this.Lp, h = this.h, ext = (LEN_EXT[len] != null ? LEN_EXT[len] : 0.58) - NATURAL_EXT;
+    if (ext > 0) ext *= this.geo.lung;                                // es. mignolo: dito più corto, estensione un po' più corta
     var vmax = 1 + ext * 2 * h / Lp;
     if (ext <= 0.001 && POINT_BONUS[forma]) vmax += POINT_BONUS[forma] * (ext < -0.01 ? 0.5 : 1);
     var natural = forma === "squoval" && Math.abs(ext) < 0.001;
     var NS = 160, L = [], R = [], k, v;
     // dal punto in cui l'unghia si stacca dal dito la forma è simmetrica rispetto all'asse, larga come il bordo libero vero
-    var vj = 0.74, vb = 0.5, wj = (this.natR(vj) - this.natL(vj)) / 2, lg = this.geo.largh, wjL = wj, wjR = wj;
+    var vj = 0.74, vb = 0.5, wj = (this.natR(vj) - this.natL(vj)) / 2, lg = this.geo.largh, wjL = wj;
     var total = vmax * Lp / h, vtap = vmax <= 1.12 ? 0.72 : 0.8, cap = Math.max(0.3, (vmax - vtap) * Lp / h);
     // campionamento più fitto vicino a cuticola e punta
     var vstart = 0; for (k = 0; k < this.NV; k++) if (this.uR[k] - this.uL[k] > 0.02) { vstart = k / (this.NV - 1); break; }
@@ -230,13 +240,15 @@ function createPhotoEngine(canvas, A, hooks) {
       if (natural) { wl[k] = v <= 1 ? -this.natL(v) : 0; wr[k] = v <= 1 ? this.natR(v) : 0; continue; }
       // fino al punto in cui l'unghia si stacca dal dito la forma segue sempre il contorno vero (lo smalto copre tutta l'unghia);
       // la forma scelta restringe solo la parte libera
-      var tp = v > vj ? 1 - TAPER * (v - vj) * Lp / (2 * h) : 1;     // la parte libera si restringe un poco verso la punta, mai "a pala"
-      var nl, nr;
-      if (v <= vj) {
+      // la parte libera si restringe un poco verso la punta (mai "a pala"); il restringimento parte dolce, senza angolo
+      var xq = v - vj, rq = xq <= 0 ? 0 : xq < 0.16 ? xq * xq / 0.32 : xq - 0.08, tp = 1 - TAPER * rq * Lp / (2 * h);
+      var lk = 1 + (lg - 1) * smooth(vj, Math.max(vj + 0.05, Math.min(vmax, 1.1)), v), we = wj * tp * lk, nl, nr;
+      if (v < vj + 0.08) {
         // fino a metà unghia il contorno vero; poi passa dolcemente a quello simmetrico (sotto c'è la pelle ricostruita)
-        var bl = smooth(vb, vj, v), ws = (this.natR(v) - this.natL(v)) / 2;
-        nl = -this.natL(v) * (1 - bl) + ws * bl; nr = this.natR(v) * (1 - bl) + ws * bl;
-      } else { var lk = 1 + (lg - 1) * smooth(vj, Math.max(vj + 0.05, Math.min(vmax, 1.1)), v); nl = wjL * tp * lk; nr = wjR * tp * lk; }
+        // e, attorno al punto di giunzione, ai lati dell'estensione: stessa larghezza e stessa direzione, nessuno scalino
+        var bl = smooth(vb, vj, v), ws = (this.natR(v) - this.natL(v)) / 2, bj = smooth(vj - 0.08, vj + 0.08, v);
+        nl = (-this.natL(v) * (1 - bl) + ws * bl) * (1 - bj) + we * bj; nr = (this.natR(v) * (1 - bl) + ws * bl) * (1 - bj) + we * bj;
+      } else { nl = we; nr = we; }
       var sf = shapeHalf(forma, (vmax - v) * Lp / h, total, cap);
       wl[k] = Math.max(0, nl * sf); wr[k] = Math.max(0, nr * sf);
     }
@@ -763,7 +775,7 @@ function createPhotoEngine(canvas, A, hooks) {
       // taglio in punta (perpendicolare all'asse)
       var T0 = N.P(-1.3, sh.vmax), T1 = N.P(1.3, sh.vmax); line(T0, T1, "#ffe14d", 1.2, true);
       dot(Md.C, "#ffe14d", 4.5); dot(Md.F, "#ff8a1f", 4.5); dot(F, "#ff3df2", 3);
-      var lab = N.key + "  asse " + N.geo.asse.toFixed(1) + "°  (C→F " + Md.ang.toFixed(1) + "°)";
+      var lab = N.key + "  asse " + N.geo.asse.toFixed(1) + "°" + (N.geo.curva ? " curva " + N.geo.curva.toFixed(1) + "°" : "") + "  (C→F " + Md.ang.toFixed(1) + "°)";
       c.font = (12 * lw) + "px system-ui, sans-serif"; c.textBaseline = "top";
       var tp = N.P(1.6, sh.vmax + 0.1); c.lineWidth = 3 * lw; c.strokeStyle = "rgba(0,0,0,.75)"; c.strokeText(lab, tp[0], tp[1]); c.fillStyle = "#fff"; c.fillText(lab, tp[0], tp[1]);
       c.restore();
@@ -932,7 +944,7 @@ function createPhotoEngine(canvas, A, hooks) {
       var N = nails[KEY[key]]; if (!N) return;
       N.setGeo(g); if (cfgs[N.i]) { dirty[N.i] = 1; if (!qRaf) qRaf = requestAnimationFrame(processQueue); }
     },
-    getGeo: function () { var o = {}; nails.forEach(function (N) { if (N) o[N.key] = { asse: N.geo.asse, sposta: N.geo.sposta, largh: N.geo.largh }; }); return o; },
+    getGeo: function () { var o = {}; nails.forEach(function (N) { if (N) o[N.key] = { asse: N.geo.asse, sposta: N.geo.sposta, largh: N.geo.largh, curva: N.geo.curva, lung: N.geo.lung }; }); return o; },
     geoInfo: function () { var o = {}; nails.forEach(function (N) { if (N) o[N.key] = { asse: N.geo.asse, medial: N.medial.ang, C: N.medial.C, F: N.medial.F, Fuso: N.P(0, 1), Lp: N.Lp, h: N.h, kc: N.kc }; }); return o; },
     setDebug: function (on) { debugOn = !!on; draw(); },
     // per i test
