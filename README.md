@@ -1,8 +1,8 @@
 # Ramona Nails
 
-Web app (un solo file, `index.html`) per scegliere colori e forme delle unghie su una mano 3D prima dell'appuntamento.
+Web app (un solo file, `index.html`) per scegliere colori e forme delle unghie su una foto vera di mano prima dell'appuntamento.
 
 - Numero WhatsApp, colori e opzioni: in cima a `index.html`, nel primo `<script>`.
 - Pubblicata con GitHub Pages.
 
-Modello 3D della mano: "Female hand" di deep3dstudio (Sketchfab), scansione con texture, riposizionata con le dita dritte e incorporata in `index.html`.
+Mano 2D fotorealistica: motore e strumenti in `tools/mano-2d/` (vedi il README lì).

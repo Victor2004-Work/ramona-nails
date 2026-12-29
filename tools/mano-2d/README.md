@@ -1,6 +1,6 @@
 # Mano 2D fotorealistica – come si rifanno gli asset
 
-Il modello dell'app è una foto vera della mano (`Base-Mano.webp`, 1440×1800). Le unghie vengono
+Il modello dell'app è una foto vera della mano (`tools/mano-2d/foto/Base-Mano.webp`, 1440×1800). Le unghie vengono
 ridisegnate in tempo reale sopra la foto dal motore in `engine.js`, usando le mappe preparate qui
 (maschera di ogni unghia, ombreggiatura, riflessi, asse dell'unghia, maschera della pelle).
 
@@ -9,7 +9,7 @@ Serve Python 3 con `pip install opencv-python pillow numpy`. I comandi si lancia
 ## Rifare la mano
 
 ```
-python3 tools/mano-2d/build_assets.py Base-Mano.webp tools/mano-2d/poligoni/mano.json build/mano --focus 190,570,1170,1750
+python3 tools/mano-2d/build_assets.py tools/mano-2d/foto/Base-Mano.webp tools/mano-2d/poligoni/mano.json build/mano --focus 190,570,1170,1750
 python3 tools/mano-2d/embed.py --mano build/mano/asset.json
 ```
 
@@ -40,7 +40,7 @@ sotto la punta segue quell'asse).
 
 ## Correggere i contorni della mano
 
-Con l'editor si può aprire `Base-Mano.webp` insieme a `tools/mano-2d/poligoni/mano.json` («Apri JSON»),
+Con l'editor si può aprire `tools/mano-2d/foto/Base-Mano.webp` insieme a `tools/mano-2d/poligoni/mano.json` («Apri JSON»),
 spostare i punti e riscaricare il file. Poi si rifà la mano come sopra.
 
 ## Galleria «Idee»
@@ -52,6 +52,21 @@ python3 tools/mano-2d/embed.py
 
 Ridimensiona le foto (lato lungo 1400 px), le converte in webp all'80%, crea le miniature in
 `assets/esempi/mini/` e toglie i dati EXIF. Se la cartella `assets/esempi/` non c'è, l'app nasconde la sezione.
+
+## Screenshot di verifica
+
+Serve Node con Playwright (`require('playwright')`) e Pillow. La griglia a ~300% (7 forme × Media/Lunga/Extra lunga,
+più una riga con gli assi di `?debug=1`) si rifà così:
+
+```
+python3 tools/mano-2d/verifica/griglia.py jobs  /tmp/griglia mignolo
+node    tools/mano-2d/verifica/app.js /tmp/griglia/jobs.json
+python3 tools/mano-2d/verifica/griglia.py monta /tmp/griglia mignolo
+```
+
+Al posto di `mignolo` si può dare `indice,medio,anulare,mignolo`. Per il mignolo esce anche la vista sul dito intero.
+`app.js` serve il repo come `http://app.local/` e accetta job con passi `eval`, `wait`, `shot`, `png` (un dataURL salvato
+su file, per esempio da `__ramona.engine._hand._debug.shot(cx, cy, scala, w, h, conUI)`), `tap`, `click`.
 
 ## Pubblicare
 
